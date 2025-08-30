@@ -1,0 +1,119 @@
+version: "3.8"
+
+services:
+  # PostgreSQL Databases
+  postgres-products:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: products_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-products-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d products_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres-orders:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: orders_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d orders_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres-users:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: users_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-users-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d users_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Microservices
+  product-service:
+    build: ./product-service
+    ports:
+      - "50051:50051"
+    environment:
+      - DB_HOST=postgres-products
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASSWORD=password
+      - DB_NAME=products_db
+    depends_on:
+      postgres-products:
+        condition: service_healthy
+    restart: unless-stopped
+
+  order-service:
+    build: ./order-service
+    ports:
+      - "50052:50052"
+    environment:
+      - DB_HOST=postgres-orders
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASSWORD=password
+      - DB_NAME=orders_db
+    depends_on:
+      postgres-orders:
+        condition: service_healthy
+    restart: unless-stopped
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "50053:50053"
+    environment:
+      - DB_HOST=postgres-users
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASSWORD=password
+      - DB_NAME=users_db
+    depends_on:
+      postgres-users:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - PRODUCT_SERVICE_HOST=product-service:50051
+      - ORDER_SERVICE_HOST=order-service:50052
+      - USER_SERVICE_HOST=user-service:50053
+    depends_on:
+      - user-service
+      - product-service
+      - order-service
+    restart: unless-stopped
+
+volumes:
+  postgres-products-data:
+  postgres-orders-data:
+  postgres-users-data:
